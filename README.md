@@ -72,18 +72,19 @@ to be a general-purpose, multi-client backup platform.
 
 ## Architecture and technology
 
-Vara is written in **F#**, as three projects with a strict dependency direction
-(`Cli` → `Engine` → `Domain`). Behavior is functions in modules and data is records and
+Vara is written in **F#**, as four projects with a strict dependency direction
+(`Cli` → `Sqlite` → `Engine` → `Domain`; `Cli` also references `Engine` directly). Behavior is functions in modules and data is records and
 unions; there are no interfaces, service classes or dependency-injection container.
 
 | Project | Role |
 |---|---|
 | `Vara.Domain` | The pure core: the profile and configuration model and its validation, scan, diff and move-planning decisions, run state, retention evaluation, history and integrity queries over manifest rows, and the views that describe a command's output as plain data (`Display`, `Tracker`, the history, prune and check views, the profile editor's state machine). It touches no file system, clock, randomness or console. |
-| `Vara.Engine` | The effect shell: the directory scanner, the SQLite manifest (`SqliteManifest`), the content store and hard links, content hashing, the per-profile run lock, the YAML configuration file, and the runs that apply the domain's decisions (`BackupRun`, `RestoreRun`, `PruneRun`, `CheckRun`). Effects are passed in as functions or small records of functions, so a test replaces one with a function that fails. |
-| `Vara.Cli` | The command surface: `CliEnv.live` defines the live effects, `Program.main` partially applies `Composition.withCommands` to that environment, and `Composition` passes it to each command factory while building the command tree. `System.CommandLine` defines each subcommand, and `Spectre.Console` renders a `Display` live, as plain text, or as JSON. Spectre.Console types appear only in the renderers, the prompts and the console environment. |
+| `Vara.Engine` | The effect shell: the directory scanner, the manifest port (`ManifestFactory`, `ManifestHandle`, `ManifestBatch`, which state the durability contract the runs rely on, in Domain types only), the content store and hard links, content hashing, the per-profile run lock, the YAML configuration file, and the runs that apply the domain's decisions (`BackupRun`, `RestoreRun`, `PruneRun`, `CheckRun`). Effects are passed in as functions or small records of functions, so a test replaces one with a function that fails. |
+| `Vara.Sqlite` | The SQLite implementation of the manifest port: the `.vara/profile.db` schema and migrations, the SQL and the transaction and checkpoint handling. Only `SqliteManifestFactory` is public; it owns the SQLite packages. |
+| `Vara.Cli` | The command surface: `CliEnv.live` defines the live effects (and is the one place that composes the SQLite manifest factory), `Program.main` partially applies `Composition.withCommands` to that environment, and `Composition` passes it to each command factory while building the command tree. `System.CommandLine` defines each subcommand, and `Spectre.Console` renders a `Display` live, as plain text, or as JSON. Spectre.Console types appear only in the renderers, the prompts and the console environment. |
 
 Each project has a mirrored xUnit test project under `tests/` (`Vara.Domain.Tests`,
-`Vara.Engine.Tests`, `Vara.Cli.Tests`), plus `Vara.Testing`, which holds the spec-coverage
+`Vara.Engine.Tests`, `Vara.Sqlite.Tests`, `Vara.Cli.Tests`), plus `Vara.Testing`, which holds the spec-coverage
 check and the helpers of the recorded corpus. Tests are named after the scenarios of
 [the specifications](openspec/specs/), and a test fails when a scenario has no test.
 
@@ -96,7 +97,7 @@ check and the helpers of the recorded corpus. Tests are named after the scenario
   (`Microsoft.Extensions.Hosting`) is deliberately not used: its service-oriented defaults
   (loading `appsettings.json` from the working directory, `DOTNET_*` environment variables,
   stdout console logging) don't suit a CLI.
-- **`Microsoft.Data.Sqlite` over `winsqlite3.dll`** (the SQLite library built into
+- **`Microsoft.Data.Sqlite` over `winsqlite3.dll`**, confined to `Vara.Sqlite` behind the engine's manifest port (the SQLite library built into
   Windows 10 1903+/11/Server 2022+) instead of `Microsoft.Data.Sqlite`'s usual bundled
   native binary - this keeps the publish output to just `vara.exe`, with no companion
   `e_sqlite3.dll` to place alongside it. EF Core was deliberately **not** used: the

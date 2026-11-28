@@ -22,11 +22,13 @@ Layout:
 ```
 src/
   Vara.Domain/        pure decisions, data and views
-  Vara.Engine/        file system, SQLite, hashing, YAML, the runs
+  Vara.Engine/        file system, hashing, YAML, the runs, the manifest port
+  Vara.Sqlite/        the SQLite implementation of the manifest port
   Vara.Cli/           composition root, commands, rendering (publishes vara.exe)
 tests/
   Vara.Domain.Tests/  scenario and property tests of the domain
   Vara.Engine.Tests/  engine, configuration and corpus tests
+  Vara.Sqlite.Tests/  manifest storage, versioning and port contract tests
   Vara.Cli.Tests/     command tests, in process and as processes
   Vara.Testing/       spec-coverage check, corpus and anonymizing helpers
 benchmarks/           BenchmarkDotNet scenarios, baselines, release check script
@@ -40,7 +42,7 @@ after one of its scenarios, and the spec-coverage tests fail when a scenario of 
 **Recorded corpus.** `tests/Vara.Engine.Tests/Corpus` holds golden files: the expected
 results of the configuration loader (including files exactly as the profile editor writes
 them), the retention decisions around calendar boundaries, the backup engine's scenarios,
-and the manifest migration. `unversioned` is a complete target written before the manifest
+and the manifest migration (the latter in `tests/Vara.Sqlite.Tests/Corpus`). `unversioned` is a complete target written before the manifest
 recorded a schema version, which the engine must keep reading, because users keep their
 targets across releases. The files are data (marked `-text` in `.gitattributes`, so their
 bytes are never converted) and are compared with the actual results by plain functions.
