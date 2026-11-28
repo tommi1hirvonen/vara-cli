@@ -1,4 +1,4 @@
-namespace Vara.Engine
+namespace Vara.Sqlite
 
 open System
 open System.Globalization
@@ -6,12 +6,12 @@ open Vara.Domain
 
 /// What prune and check need of the manifest: queries that decide nothing, and the one writer, besides a backup run,
 /// that changes it.
-module ManifestMaintenance =
+module internal SqliteMaintenance =
     open ManifestSql
     open CommandBuilder
 
     /// Every content hash that some row references, link rows (which have none) excluded.
-    let referencedHashes (handle: ManifestHandle) : Set<ContentHash> =
+    let referencedHashes (handle: SqliteHandle) : Set<ContentHash> =
         handle
         |> readOr Set.empty (fun connection ->
             use command =
@@ -29,7 +29,7 @@ module ManifestMaintenance =
 
     /// Each referenced content hash with the largest size recorded for it, by hash. Link rows have no hash and are
     /// not included, so a link is never a blob to verify.
-    let referencedSizes (handle: ManifestHandle) : (ContentHash * int64) list =
+    let referencedSizes (handle: SqliteHandle) : (ContentHash * int64) list =
         handle
         |> readOr [] (fun connection ->
             use command =
@@ -50,7 +50,7 @@ module ManifestMaintenance =
                   | ValueNone -> () ])
 
     /// The distinct paths that some row records with this content, by path.
-    let pathsForHash (handle: ManifestHandle) (hash: ContentHash) : string list =
+    let pathsForHash (handle: SqliteHandle) (hash: ContentHash) : string list =
         handle
         |> readOr [] (fun connection ->
             use command =
@@ -73,7 +73,7 @@ module ManifestMaintenance =
     /// recorded is ignored. The highest id is taken over all rows including deletions, and over all casings of the
     /// path with the letters of every script folded, as `currentState` does: excluding deletions first would protect a
     /// stale row from before the deletion, and a row of another casing is not the path's current one.
-    let removeSnapshots (handle: ManifestHandle) (snapshotIds: int64 list) : int =
+    let removeSnapshots (handle: SqliteHandle) (snapshotIds: int64 list) : int =
         match snapshotIds with
         | [] -> 0
         | _ ->

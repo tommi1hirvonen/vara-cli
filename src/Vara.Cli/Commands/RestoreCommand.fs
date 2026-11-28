@@ -356,7 +356,7 @@ let create (env: CliEnv) : Command =
                 | Error error -> return HistorySession.fail env (ConfigError.render error)
                 | Ok target ->
                     // The manifest stays open only while the plan is made; the restore itself reads blobs, not rows.
-                    let handle = SqliteManifest.openReadOnly (SqliteManifest.pathIn target.Layout.MirrorRoot)
+                    let handle = env.Manifests.OpenReadOnly target.Layout.MirrorRoot
 
                     try
                         if request.Recursive then
@@ -364,7 +364,7 @@ let create (env: CliEnv) : Command =
                         else
                             return! restoreFile env token target handle request
                     finally
-                        SqliteManifest.close handle
+                        handle.Close()
         }
 
     CommandAction.set env.ErrorConsole handler command

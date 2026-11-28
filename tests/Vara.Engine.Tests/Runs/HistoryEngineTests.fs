@@ -8,6 +8,7 @@ open System.Security.Cryptography
 open Xunit
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 open Vara.Engine.Tests
 open Vara.Engine.Tests.BackupRunTests
 
@@ -81,12 +82,12 @@ let private databaseOf (setup: Setup) : string = Path.Combine(setup.TargetDir, "
 let private store (setup: Setup) : StoreLayout = ContentStore.layout setup.TargetDir
 
 let private withManifest (setup: Setup) (body: ManifestHandle -> 'a) : 'a =
-    let handle = SqliteManifest.openReadOnly (databaseOf setup)
+    let handle = SqliteManifestFactory.create.OpenReadOnly setup.TargetDir
 
     try
         body handle
     finally
-        SqliteManifest.close handle
+        handle.Close()
 
 /// The version of a source file that the manifest holds latest, as the history sees it.
 let private latestVersion (setup: Setup) (name: string) : FileVersion =

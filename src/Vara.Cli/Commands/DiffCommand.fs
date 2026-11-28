@@ -100,7 +100,7 @@ let create (env: CliEnv) : Command =
                     | _, Error message -> return HistorySession.fail env message
                     | Ok leftTime, Ok rightTime ->
                         return
-                            HistorySession.withManifest target (fun handle ->
+                            HistorySession.withManifest env target (fun handle ->
                                 let path = HistorySession.tryResolveFile env target handle raw |> ValueOption.defaultValue raw
                                 let history = History.versionsOf (ManifestQueries.versionsOfPath handle) (MirrorPath.ofString path)
                                 let idOf (version: Nullable<int64>) = if version.HasValue then ValueSome version.Value else ValueNone

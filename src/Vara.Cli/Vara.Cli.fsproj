@@ -51,6 +51,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Vara.Domain\Vara.Domain.fsproj" />
     <ProjectReference Include="..\Vara.Engine\Vara.Engine.fsproj" />
+    <ProjectReference Include="..\Vara.Sqlite\Vara.Sqlite.fsproj" />
   </ItemGroup>
 
 </Project>

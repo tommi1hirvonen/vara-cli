@@ -9,6 +9,7 @@ open Xunit
 open Vara.Cli
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 
 let private hasEscape (text: string) : bool = text.Contains(char 27)
 
@@ -247,7 +248,8 @@ module ``Terminal progress compatibility`` =
               CurrentDirectory = Environment.CurrentDirectory
               UtcOffsetAt = fun _ -> TimeSpan.Zero
               OpenStandardOutput = fun () -> IO.Stream.Null
-              MakeBackupEnv = BackupRun.live
+              MakeBackupEnv = BackupRun.live SqliteManifestFactory.create
+              Manifests = SqliteManifestFactory.create
               Power = PowerRequest.win32
               TerminalSession = session
               Alternate = BackupCommandTests.noScreen

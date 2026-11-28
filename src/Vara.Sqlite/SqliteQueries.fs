@@ -1,4 +1,4 @@
-namespace Vara.Engine
+namespace Vara.Sqlite
 
 open Microsoft.Data.Sqlite
 open Vara.Domain
@@ -6,7 +6,7 @@ open Vara.Domain
 /// The read-only queries of the history commands. Each returns rows (or a reduction a database does better than the
 /// domain), and decides nothing: which version was live, how a move chains and what a restore writes are the domain's.
 /// None of them writes, and each reads as an empty manifest from a handle that has no database.
-module ManifestQueries =
+module internal SqliteQueries =
     open ManifestSql
     open CommandBuilder
 
@@ -35,7 +35,7 @@ module ManifestQueries =
 
     /// Runs the query and yields each row; the reader and the command live as long as the sequence is enumerated.
     let private rowsOf
-        (handle: ManifestHandle)
+        (handle: SqliteHandle)
         (buildCommand: SqliteConnection -> SqliteCommand)
         : FileVersion seq =
         handle
@@ -49,14 +49,14 @@ module ManifestQueries =
             })
 
     /// Every row of the manifest, oldest first. Lazy: a fold over it holds one row at a time.
-    let allVersions (handle: ManifestHandle) : FileVersion seq =
+    let allVersions (handle: SqliteHandle) : FileVersion seq =
         rowsOf handle (fun connection ->
             command connection {
                 text $"SELECT {versionColumns} FROM file_versions ORDER BY id"
             })
 
     /// The rows recorded for one path (letter case ignored by the column's collation), newest first.
-    let versionsOfPath (handle: ManifestHandle) (path: MirrorPath) : FileVersion list =
+    let versionsOfPath (handle: SqliteHandle) (path: MirrorPath) : FileVersion list =
         rowsOf handle (fun connection ->
             command connection {
                 text $"SELECT {versionColumns} FROM file_versions WHERE relative_path = $path ORDER BY id DESC"
@@ -65,7 +65,7 @@ module ManifestQueries =
         |> List.ofSeq
 
     /// The rows one snapshot recorded.
-    let snapshotVersions (handle: ManifestHandle) (snapshotId: int64) : FileVersion seq =
+    let snapshotVersions (handle: SqliteHandle) (snapshotId: int64) : FileVersion seq =
         rowsOf handle (fun connection ->
             command connection {
                 text $"SELECT {versionColumns} FROM file_versions WHERE snapshot_id = $id ORDER BY id DESC"
@@ -73,7 +73,7 @@ module ManifestQueries =
             })
 
     /// Whether any row is recorded for the path.
-    let hasPath (handle: ManifestHandle) (path: string) : bool =
+    let hasPath (handle: SqliteHandle) (path: string) : bool =
         handle
         |> readOr false (fun connection ->
             use command =
@@ -85,7 +85,7 @@ module ManifestQueries =
             not (isNull (command.ExecuteScalar())))
 
     /// Whether any row is recorded under the directory prefix (which ends in a separator).
-    let hasPrefix (handle: ManifestHandle) (prefix: string) : bool =
+    let hasPrefix (handle: SqliteHandle) (prefix: string) : bool =
         handle
         |> readOr false (fun connection ->
             use command =
@@ -102,7 +102,7 @@ module ManifestQueries =
             not (isNull (command.ExecuteScalar())))
 
     /// Every snapshot, newest first.
-    let snapshots (handle: ManifestHandle) : SnapshotInfo list =
+    let snapshots (handle: SqliteHandle) : SnapshotInfo list =
         handle
         |> readOr [] (fun connection ->
             use command =

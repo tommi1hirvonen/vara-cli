@@ -33,18 +33,18 @@ let targetOfProfile (profile: Profile) : Target = targetOf (Resolution.Configure
 
 /// The profile of a command: named (and read from the configuration file), or found from the working directory.
 let resolve (env: CliEnv) (configPath: string option) (profileName: string option) : Result<Target, ConfigError> =
-    ProfileResolution.forBrowsing (ConfigFile.locate configPath) profileName env.CurrentDirectory
+    ProfileResolution.forBrowsing env.Manifests.Exists (ConfigFile.locate configPath) profileName env.CurrentDirectory
     |> Result.map targetOf
 
 /// Runs the body with the manifest open read-only, then closes it. A target with no manifest is read as empty, and
 /// nothing is created for it.
-let withManifest (target: Target) (body: ManifestHandle -> 'a) : 'a =
-    let handle = SqliteManifest.openReadOnly (SqliteManifest.pathIn target.Layout.MirrorRoot)
+let withManifest (env: CliEnv) (target: Target) (body: ManifestHandle -> 'a) : 'a =
+    let handle = env.Manifests.OpenReadOnly target.Layout.MirrorRoot
 
     try
         body handle
     finally
-        SqliteManifest.close handle
+        handle.Close()
 
 let private context (env: CliEnv) (target: Target) : PathContext =
     { MirrorRoot = target.Layout.MirrorRoot

@@ -15,6 +15,7 @@ open System.Threading
 open Microsoft.Data.Sqlite
 open Xunit
 open Vara.Engine
+open Vara.Sqlite
 open Vara.Engine.Tests
 open Vara.Testing
 
@@ -157,7 +158,7 @@ let runEngine (rig: Rig) (variation: Variation) : Ended =
         stream :> Stream
 
     let env =
-        { BackupRun.live (fun () -> variation.StopRequested) with
+        { BackupRun.live SqliteManifestFactory.create (fun () -> variation.StopRequested) with
             Links = links
             OpenRead = openRead
             Diagnostics = ignore }

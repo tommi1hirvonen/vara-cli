@@ -18,9 +18,12 @@ let private specPath (capability: string) : Result<string, string> =
 
     search (DirectoryInfo AppContext.BaseDirectory)
 
-/// The tests of every spec live in the domain, engine and command test assemblies.
+/// The tests of every spec live in the domain, manifest, engine and command test assemblies.
 let private testAssemblies () : Assembly list =
-    [ Assembly.Load "Vara.Domain.Tests"; Assembly.GetExecutingAssembly(); Assembly.Load "Vara.Cli.Tests" ]
+    [ Assembly.Load "Vara.Domain.Tests"
+      Assembly.Load "Vara.Sqlite.Tests"
+      Assembly.GetExecutingAssembly()
+      Assembly.Load "Vara.Cli.Tests" ]
 
 [<Fact>]
 let ``every owned profile-config scenario has a test`` () =

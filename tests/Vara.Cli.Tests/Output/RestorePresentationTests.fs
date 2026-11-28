@@ -10,6 +10,7 @@ open Xunit
 open Vara.Cli
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 
 let private clock () : DateTimeOffset = DateTimeOffset.UtcNow
 
@@ -48,7 +49,8 @@ let private envOf (console: TestConsole) (mode: OutputMode) : CliEnv =
       CurrentDirectory = Environment.CurrentDirectory
       UtcOffsetAt = fun _ -> TimeSpan.Zero
       OpenStandardOutput = fun () -> IO.Stream.Null
-      MakeBackupEnv = BackupRun.live
+      MakeBackupEnv = BackupRun.live SqliteManifestFactory.create
+      Manifests = SqliteManifestFactory.create
       Power = PowerRequest.win32
       TerminalSession = null
       Alternate = BackupCommandTests.noScreen

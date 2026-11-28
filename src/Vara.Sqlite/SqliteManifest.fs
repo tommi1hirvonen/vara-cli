@@ -1,4 +1,4 @@
-namespace Vara.Engine
+namespace Vara.Sqlite
 
 open System
 open System.Globalization
@@ -8,8 +8,8 @@ open Vara.Domain
 
 /// The SQLite manifest of one profile, `.vara/profile.db`. Its schema, ISO-8601 timestamps and change-kind names are
 /// part of the on-disk format, so that a target stays readable across releases. This module opens it and holds
-/// what a backup run does to it; `ManifestQueries` reads history and `ManifestMaintenance` serves prune and check.
-module SqliteManifest =
+/// what a backup run does to it; `SqliteQueries` reads history and `SqliteMaintenance` serves prune and check.
+module internal SqliteManifest =
     open CommandBuilder
     open ManifestSql
 
@@ -38,7 +38,7 @@ module SqliteManifest =
 
     /// Opens, or creates, the manifest at `databasePath`. With `createIfMissing` false and no file there, nothing is
     /// created: the handle is empty, so a read-only command leaves no `profile.db` behind.
-    let openAt (databasePath: string) (createIfMissing: bool) : ManifestHandle =
+    let openAt (databasePath: string) (createIfMissing: bool) : SqliteHandle =
         if not createIfMissing && not (File.Exists databasePath) then
             { Connection = ValueNone }
         else
@@ -55,7 +55,7 @@ module SqliteManifest =
     /// Opens the manifest for reading only: no pragma, no table creation, no migration, no stamp, so the file is left
     /// exactly as it was (an empty handle when there is none). A reader never creates a `profile.db`. A manifest newer
     /// than this build supports is refused.
-    let openReadOnly (databasePath: string) : ManifestHandle =
+    let openReadOnly (databasePath: string) : SqliteHandle =
         if not (File.Exists databasePath) then
             { Connection = ValueNone }
         else
@@ -64,13 +64,13 @@ module SqliteManifest =
             guarded connection (fun () -> ManifestSchema.refuseNewerThan ManifestSchema.currentVersion connection)
             { Connection = ValueSome connection }
 
-    let close (handle: ManifestHandle) : unit =
+    let close (handle: SqliteHandle) : unit =
         match handle.Connection with
         | ValueSome connection -> connection.Dispose()
         | ValueNone -> ()
 
     /// Marks every snapshot still `Running` as failed: the run that began it died.
-    let reconcileIncompleteSnapshots (handle: ManifestHandle) (now: DateTimeOffset) : unit =
+    let reconcileIncompleteSnapshots (handle: SqliteHandle) (now: DateTimeOffset) : unit =
         use command =
             command (requireConnection handle) {
                 text
@@ -89,7 +89,7 @@ module SqliteManifest =
         command.ExecuteNonQuery() |> ignore
 
     /// Commits at once, outside any batch, so an interrupted run stays discoverable as `Running`.
-    let beginSnapshot (handle: ManifestHandle) (startedAt: DateTimeOffset) : int64 =
+    let beginSnapshot (handle: SqliteHandle) (startedAt: DateTimeOffset) : int64 =
         use command =
             command (requireConnection handle) {
                 text
@@ -108,7 +108,7 @@ module SqliteManifest =
         Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture)
 
     /// Opens the run's write transaction, so rows and the final outcome commit together at checkpoints.
-    let beginBatch (handle: ManifestHandle) : ManifestBatch =
+    let beginBatch (handle: SqliteHandle) : SqliteBatch =
         let connection = requireConnection handle
 
         { BatchConnection = connection
@@ -116,7 +116,7 @@ module SqliteManifest =
 
     /// Commits the batch, folds the write-ahead log back into the database file so that a plain copy of it is
     /// whole between runs, and opens the transaction that continues the batch.
-    let checkpoint (batch: ManifestBatch) : ManifestBatch =
+    let checkpoint (batch: SqliteBatch) : SqliteBatch =
         batch.Transaction.Commit()
         batch.Transaction.Dispose()
         foldWriteAheadLog batch.BatchConnection
@@ -125,7 +125,7 @@ module SqliteManifest =
             Transaction = batch.BatchConnection.BeginTransaction() }
 
     /// Rolls back what was written since the last checkpoint. Earlier checkpoints stay committed.
-    let discard (batch: ManifestBatch) : unit =
+    let discard (batch: SqliteBatch) : unit =
         batch.Transaction.Rollback()
         batch.Transaction.Dispose()
 
@@ -136,7 +136,7 @@ module SqliteManifest =
 
     /// Records one row in the run's transaction. A link's row has no hash, no size and no time, only its target; a
     /// deleted link has no target.
-    let record (batch: ManifestBatch) (snapshotId: int64) (row: ManifestRow) : unit =
+    let record (batch: SqliteBatch) (snapshotId: int64) (row: ManifestRow) : unit =
         let struct (hash, size, modifiedAt, quick, linkTarget) =
             match row.Content with
             | RowContent.Regular content ->
@@ -184,7 +184,7 @@ module SqliteManifest =
 
     /// Writes how the snapshot ended, with its totals, inside the run's transaction.
     let finishSnapshot
-        (batch: ManifestBatch)
+        (batch: SqliteBatch)
         (snapshotId: int64)
         (status: SnapshotStatus)
         (finishedAt: DateTimeOffset)
@@ -220,7 +220,7 @@ module SqliteManifest =
     /// Exactly one row decides per path (the one with the highest id over every casing of it, letters of every script
     /// folded), so a path recorded under several casings resolves the same way every time, and a deletion recorded
     /// under any casing removes the path. The keys compare case-insensitively and keep the latest row's casing.
-    let currentState (handle: ManifestHandle) : TrackedPaths =
+    let currentState (handle: SqliteHandle) : TrackedPaths =
         let result = TrackedPaths StringComparer.OrdinalIgnoreCase
 
         handle

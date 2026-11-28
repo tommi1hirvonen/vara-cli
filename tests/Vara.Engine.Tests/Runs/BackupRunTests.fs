@@ -9,6 +9,7 @@ open Microsoft.Data.Sqlite
 open Xunit
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 open Vara.Engine.Tests
 
 type Setup =
@@ -55,7 +56,7 @@ let mirrorKey (setup: Setup) (name: string) : string =
 let mirrorFile (setup: Setup) (name: string) : string =
     Path.Combine(setup.TargetDir, mirrorKey setup name)
 
-let quiet = BackupRun.live (fun () -> false)
+let quiet = BackupRun.live SqliteManifestFactory.create (fun () -> false)
 
 let runWith (env: BackupEnv) (profile: Profile) : Result<RunResult, BackupRefusal> =
     (BackupRun.run env profile).GetAwaiter().GetResult()
@@ -262,9 +263,9 @@ module ``Crash and interruption safety`` =
             let profile = profileOf setup "p" None
 
             // A run that died leaves its snapshot Running; the next run records it as failed and carries on.
-            let dead = SqliteManifest.openAt (Path.Combine(setup.TargetDir, ".vara", "profile.db")) true
-            SqliteManifest.beginSnapshot dead DateTimeOffset.UtcNow |> ignore
-            SqliteManifest.close dead
+            let dead = SqliteManifestFactory.create.OpenReadWrite setup.TargetDir true
+            dead.BeginSnapshot DateTimeOffset.UtcNow |> ignore
+            dead.Close()
 
             let result = runOk quiet profile
             Assert.Equal<string list>([ "Failed"; "Complete" ], statuses setup)
@@ -299,7 +300,7 @@ module ``Graceful cancellation via CtrlC`` =
     let ``Ctrl+C pressed before any file has been transferred`` () =
         within (fun setup ->
             write setup "a.txt" "alpha" |> ignore
-            let result = runOk (BackupRun.live (fun () -> true)) (profileOf setup "p" None)
+            let result = runOk (BackupRun.live SqliteManifestFactory.create (fun () -> true)) (profileOf setup "p" None)
             Assert.Equal(SnapshotStatus.Cancelled, result.Status)
             Assert.Equal(0, result.Totals.FilesAdded)
             Assert.Equal(Outcome.PartialFailure, Run.outcome result)
@@ -571,11 +572,11 @@ module ``Incremental change detection`` =
             Assert.Equal(0, second.Totals.FilesAdded + second.Totals.FilesChanged + second.Totals.FilesMoved + second.Totals.FilesDeleted)
             Assert.Equal(0L, second.Totals.BytesTransferred)
 
-            let handle = SqliteManifest.openReadOnly (Path.Combine(setup.TargetDir, ".vara", "profile.db"))
+            let handle = SqliteManifestFactory.create.OpenReadOnly setup.TargetDir
 
             try
-                let state = SqliteManifest.currentState handle
+                let state = handle.CurrentState()
                 Assert.Equal(1, state.Count)
                 Assert.Equal<string list>([ mirrorKey setup after ], List.ofSeq state.Keys)
             finally
-                SqliteManifest.close handle)
+                handle.Close())

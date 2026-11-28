@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <Compile Include="TempDir.fs" />
+    <Compile Include="SqliteManifestTests.fs" />
+    <Compile Include="ManifestVersioningTests.fs" />
+    <Compile Include="ManifestPortContractTests.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Corpus\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vara.Sqlite\Vara.Sqlite.fsproj" />
+    <ProjectReference Include="..\Vara.Testing\Vara.Testing.fsproj" />
+  </ItemGroup>
+
+</Project>

@@ -61,7 +61,7 @@ let create (env: CliEnv) : Command =
                 | Error message -> return HistorySession.fail env message
                 | Ok moment ->
                     return
-                        HistorySession.withManifest target (fun handle ->
+                        HistorySession.withManifest env target (fun handle ->
                             let resolution = HistorySession.resolveDirectory env target handle raw
                             let entriesResult =
                                 History.listing

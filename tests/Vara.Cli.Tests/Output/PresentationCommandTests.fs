@@ -12,6 +12,7 @@ open Vara.Cli
 open Vara.Cli.Tests.BackupCommandTests
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 
 let private live: Capabilities = { IsTerminal = true; SupportsColor = true; NoColorRequested = false; InputIsInteractive = true }
 
@@ -87,7 +88,7 @@ module ``Machine-readable JSON output for the backup command`` =
 module ``Unclassified exceptions are rendered in the hard-error style`` =
     let private crashing (env: CliEnv) : CliEnv =
         { env with
-            MakeBackupEnv = fun stop -> { BackupRun.live stop with Clock = fun () -> raise (InvalidOperationException "boom") } }
+            MakeBackupEnv = fun stop -> { BackupRun.live SqliteManifestFactory.create stop with Clock = fun () -> raise (InvalidOperationException "boom") } }
 
     /// The escape sequences that open the hard-error style, as a console with colour writes them.
     let private errorOpening: string =

@@ -116,7 +116,7 @@ let private showRecordedTree (env: CliEnv) (tree: TreeRequest) (profile: Profile
 
     let treeMode = ChangeTree.modeOf env tree.Interactive (not cancelled)
 
-    match ChangeTree.readSnapshot target result.SnapshotId tree.Files treeMode with
+    match ChangeTree.readSnapshot env target result.SnapshotId tree.Files treeMode with
     | Error failure -> warn env $"Could not read the change tree of snapshot #{result.SnapshotId}: {failure.Message}"
     | Ok ValueNone -> ()
     | Ok(ValueSome recorded) ->

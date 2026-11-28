@@ -35,7 +35,7 @@ let create (env: CliEnv) : Command =
             | Error error -> return HistorySession.fail env (ConfigError.render error)
             | Ok target ->
                 return
-                    HistorySession.withManifest target (fun handle ->
+                    HistorySession.withManifest env target (fun handle ->
                         let path = HistorySession.tryResolveFile env target handle raw |> ValueOption.defaultValue raw
                         let versions = History.versionsOf (ManifestQueries.versionsOfPath handle) (MirrorPath.ofString path)
 

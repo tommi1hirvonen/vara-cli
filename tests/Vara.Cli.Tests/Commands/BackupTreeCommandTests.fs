@@ -10,6 +10,7 @@ open Xunit
 open Vara.Cli
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 open Vara.Cli.Tests.BackupCommandTests
 open Vara.Cli.Tests.HistoryCommandTests
 
@@ -184,7 +185,7 @@ module ``Real-run change tree shows the recorded snapshot`` =
                 { env with
                     MakeBackupEnv =
                         fun _ ->
-                            BackupRun.live (fun () ->
+                            BackupRun.live SqliteManifestFactory.create (fun () ->
                                 Directory.Exists setup.Target
                                 && Directory.EnumerateFiles(setup.Target, "f*.txt", SearchOption.AllDirectories) |> Seq.isEmpty |> not) }
 
@@ -265,7 +266,7 @@ module ``Interactive backup tree and its fallback`` =
                 { env with
                     MakeBackupEnv =
                         fun _ ->
-                            BackupRun.live (fun () ->
+                            BackupRun.live SqliteManifestFactory.create (fun () ->
                                 Directory.Exists setup.Target
                                 && Directory.EnumerateFiles(setup.Target, "f*.txt", SearchOption.AllDirectories) |> Seq.isEmpty |> not) }
 
@@ -310,7 +311,7 @@ module ``Reading the recorded tree`` =
     let ``A manifest that cannot be read is reported as a failure`` () =
         scratch (fun setup ->
             let layout = ContentStore.layout setup.Target
-            let database = SqliteManifest.pathIn layout.MirrorRoot
+            let database = SqliteManifestFactory.pathIn layout.MirrorRoot
             Directory.CreateDirectory(Path.GetDirectoryName database |> nonNull) |> ignore
             File.WriteAllText(database, "this is not a database")
 
@@ -319,6 +320,6 @@ module ``Reading the recorded tree`` =
                   Layout = layout
                   SourceRoots = Set.empty }
 
-            match ChangeTree.readSnapshot target 1L false ChangeTree.Mode.Static with
+            match ChangeTree.readSnapshot CliEnv.live target 1L false ChangeTree.Mode.Static with
             | Error _ -> ()
             | Ok _ -> Assert.Fail "expected the read to fail")

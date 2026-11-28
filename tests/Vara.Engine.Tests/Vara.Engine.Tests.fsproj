@@ -6,8 +6,6 @@
     <Compile Include="Foundation\FlowTests.fs" />
     <Compile Include="Foundation\InteropTests.fs" />
     <Compile Include="Storage\ContentStoreTests.fs" />
-    <Compile Include="Storage\SqliteManifestTests.fs" />
-    <Compile Include="Storage\ManifestVersioningTests.fs" />
     <Compile Include="Runs\ScannerTests.fs" />
     <Compile Include="Runs\SignatureTests.fs" />
     <Compile Include="Runs\PowerRequestTests.fs" />
@@ -32,9 +30,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Vara.Engine\Vara.Engine.fsproj" />
+    <ProjectReference Include="..\..\src\Vara.Sqlite\Vara.Sqlite.fsproj" />
     <ProjectReference Include="..\Vara.Testing\Vara.Testing.fsproj" />
     <!-- The coverage test also reads the domain tests, which own the validation scenarios. -->
     <ProjectReference Include="..\Vara.Domain.Tests\Vara.Domain.Tests.fsproj" />
+    <!-- ... the manifest tests, which own the manifest-versioning scenarios. -->
+    <ProjectReference Include="..\Vara.Sqlite.Tests\Vara.Sqlite.Tests.fsproj" />
     <!-- ... and the command tests, which own the scenarios of `vara backup`. -->
     <ProjectReference Include="..\Vara.Cli.Tests\Vara.Cli.Tests.fsproj" />
   </ItemGroup>

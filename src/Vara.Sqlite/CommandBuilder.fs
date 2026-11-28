@@ -1,4 +1,4 @@
-namespace Vara.Engine
+namespace Vara.Sqlite
 
 open System
 open Microsoft.Data.Sqlite

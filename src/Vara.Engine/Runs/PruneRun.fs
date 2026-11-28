@@ -9,7 +9,9 @@ type PruneEnv =
       /// Whether a graceful stop was requested; checked between blobs, never inside one.
       ShouldStop: unit -> bool
       /// Receives the progress of the garbage collection: the total once it is known, then one item per blob.
-      Publish: ProgressEvent -> unit }
+      Publish: ProgressEvent -> unit
+      /// Opens the target's manifest.
+      Manifests: ManifestFactory }
 
 /// How a prune ended. A blob that could not be deleted because of an I/O error is a value the run records and goes on
 /// past.
@@ -24,10 +26,16 @@ type PruneResult =
 /// Carries out a prune: the snapshot rows go in one transaction, then the blobs that nothing references go one by one.
 module PruneRun =
     /// The effects of a prune against a store.
-    let live (store: StoreLayout) (shouldStop: unit -> bool) (publish: ProgressEvent -> unit) : PruneEnv =
+    let live
+        (manifests: ManifestFactory)
+        (store: StoreLayout)
+        (shouldStop: unit -> bool)
+        (publish: ProgressEvent -> unit)
+        : PruneEnv =
         { DeleteBlob = ContentStore.deleteBlob store
           ShouldStop = shouldStop
-          Publish = publish }
+          Publish = publish
+          Manifests = manifests }
 
     /// What the garbage collection has done so far. Failures are newest first.
     type private Collected =
@@ -114,9 +122,9 @@ module PruneRun =
         |> Result.map (fun held ->
             use _held = held
             let root = AbsolutePath.value target
-            let handle = SqliteManifest.openAt (SqliteManifest.pathIn root) false
+            let handle = env.Manifests.OpenReadWrite root false
 
             try
                 execute env (ContentStore.layout root) handle policy confirmed
             finally
-                SqliteManifest.close handle)
+                handle.Close())

@@ -78,7 +78,12 @@ module Execution =
 
     /// Applies a completed operation: the new state, its rows written in the batch, and a checkpoint when one is due.
     /// A failure of the manifest itself is captured, not thrown, so that the latest batch is not lost.
-    let private record (env: ExecutionEnv) (snapshotId: int64) (recordedAt: DateTimeOffset) (recorder: Recorder) (completion: Completion) : Recorder =
+    let private record
+        (env: ExecutionEnv)
+        (snapshotId: int64)
+        (recordedAt: DateTimeOffset)
+        (recorder: Recorder)
+        (completion: Completion) : Recorder =
         if recorder.Failure.IsSome then
             recorder
         else
@@ -86,14 +91,14 @@ module Execution =
                 let struct (run, rows) = Run.apply recordedAt recorder.Run completion
 
                 for row in rows do
-                    SqliteManifest.record recorder.Batch snapshotId row
+                    recorder.Batch.Record snapshotId row
 
                 let now = env.Now()
 
                 if Run.checkpointDue env.CheckpointInterval now run then
                     { recorder with
                         Run = Run.checkpointed now run
-                        Batch = SqliteManifest.checkpoint recorder.Batch }
+                        Batch = recorder.Batch.Checkpoint() }
                 else
                     { recorder with Run = run }
             with error ->
@@ -260,7 +265,10 @@ module Execution =
     /// Runs an observer call. An observer that throws is a failure of the run, kept like a manifest failure: it stops
     /// the pool and leaves the recorder, and the batch it holds, intact, so the fold itself never throws. Inline, so
     /// the hot per-chunk path allocates no closure.
-    let inline private observed (stop: CancellationTokenSource) (recorder: Recorder) ([<InlineIfLambda>] observe: unit -> unit) : Recorder =
+    let inline private observed
+        (stop: CancellationTokenSource)
+        (recorder: Recorder)
+        ([<InlineIfLambda>] observe: unit -> unit) : Recorder =
         try
             observe ()
             recorder

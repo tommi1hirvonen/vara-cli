@@ -6,11 +6,13 @@
     <Project Path="src/Vara.Cli/Vara.Cli.fsproj" />
     <Project Path="src/Vara.Domain/Vara.Domain.fsproj" />
     <Project Path="src/Vara.Engine/Vara.Engine.fsproj" />
+    <Project Path="src/Vara.Sqlite/Vara.Sqlite.fsproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Vara.Cli.Tests/Vara.Cli.Tests.fsproj" />
     <Project Path="tests/Vara.Domain.Tests/Vara.Domain.Tests.fsproj" />
     <Project Path="tests/Vara.Engine.Tests/Vara.Engine.Tests.fsproj" />
+    <Project Path="tests/Vara.Sqlite.Tests/Vara.Sqlite.Tests.fsproj" />
     <Project Path="tests/Vara.Testing/Vara.Testing.fsproj" />
   </Folder>
 </Solution>

@@ -26,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Vara.Testing\Vara.Testing.fsproj" />
     <ProjectReference Include="..\..\src\Vara.Cli\Vara.Cli.fsproj" />
+    <ProjectReference Include="..\..\src\Vara.Sqlite\Vara.Sqlite.fsproj" />
   </ItemGroup>
 
 </Project>

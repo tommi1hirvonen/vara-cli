@@ -171,7 +171,7 @@ let ``a manifest from a newer version is refused with exit code 1 and the target
         write setup "a.txt" "alpha"
         Assert.Equal(0, (backup setup []).ExitCode)
         Vara.Cli.Tests.ManifestVersionCommandTests.stampManifest setup 99
-        let databasePath = Vara.Engine.SqliteManifest.pathIn setup.Target
+        let databasePath = Vara.Sqlite.SqliteManifestFactory.pathIn setup.Target
         let before = File.ReadAllBytes databasePath
         write setup "b.txt" "bravo"
 

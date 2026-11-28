@@ -5,6 +5,7 @@ open System.IO
 open Spectre.Console
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 
 /// The effects the commands run against, assembled once by the composition root. A test replaces any of them.
 type CliEnv =
@@ -26,6 +27,8 @@ type CliEnv =
       OpenStandardOutput: unit -> Stream
       /// Receives "has a stop been requested" and returns a backup run's effects.
       MakeBackupEnv: (unit -> bool) -> BackupEnv
+      /// Opens the manifest of a target.
+      Manifests: ManifestFactory
       Power: PowerCalls
       /// The alternate screen of the profile editor: enter it, clear it before each screen, leave it.
       Alternate: LiveRenderer.AlternateScreen
@@ -40,7 +43,10 @@ type CliEnv =
       TerminalSession: string | null }
 
 module CliEnv =
+    /// The composition root of the storage: the one place that names the SQLite implementation.
     let live: CliEnv =
+        let manifests = SqliteManifestFactory.create
+
         { Console = AnsiConsole.Console
           Capabilities = Terminal.capabilitiesOf AnsiConsole.Console
           ErrorConsole = Terminal.standardError
@@ -49,7 +55,8 @@ module CliEnv =
           CurrentDirectory = Environment.CurrentDirectory
           UtcOffsetAt = fun local -> TimeZoneInfo.Local.GetUtcOffset local
           OpenStandardOutput = fun () -> Console.OpenStandardOutput()
-          MakeBackupEnv = BackupRun.live
+          MakeBackupEnv = BackupRun.live manifests
+          Manifests = manifests
           Power = PowerRequest.win32
           Alternate = LiveRenderer.alternateScreen AnsiConsole.Console
           Keys = KeyInput.console

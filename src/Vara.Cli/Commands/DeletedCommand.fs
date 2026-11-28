@@ -56,7 +56,7 @@ let create (env: CliEnv) : Command =
                 | Error message -> return HistorySession.fail env message
                 | Ok since ->
                     return
-                        HistorySession.withManifest target (fun handle ->
+                        HistorySession.withManifest env target (fun handle ->
                             let scope =
                                 match directory with
                                 | Some raw -> (HistorySession.resolveDirectory env target handle raw).Directory

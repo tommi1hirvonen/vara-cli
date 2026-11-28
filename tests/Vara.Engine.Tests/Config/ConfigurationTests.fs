@@ -7,6 +7,9 @@ open System.IO
 open Xunit
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
+
+let private manifestExists: string -> bool = SqliteManifestFactory.create.Exists
 
 /// Runs the action in a new empty directory and removes it afterwards.
 let withScratch (action: string -> unit) : unit =
@@ -103,7 +106,7 @@ module ``Profile selection by name`` =
             let inside = Directory.CreateDirectory(Path.Combine(directory, "docs", "deep")).FullName
             let missingConfig = Path.Combine(directory, "no-such-profiles.yml")
 
-            match expectOk (ProfileResolution.forBrowsing missingConfig None inside) with
+            match expectOk (ProfileResolution.forBrowsing manifestExists missingConfig None inside) with
             | Resolution.Discovered found ->
                 Assert.Equal(directory, AbsolutePath.value found.Root)
                 Assert.Equal(Path.GetFileName directory, found.Name)
@@ -112,7 +115,7 @@ module ``Profile selection by name`` =
     [<Fact>]
     let ``Profile name omitted, working directory outside any profile's target root`` () =
         withScratch (fun directory ->
-            expectError ConfigError.ProfileNameRequired (ProfileResolution.forBrowsing "unused.yml" None directory))
+            expectError ConfigError.ProfileNameRequired (ProfileResolution.forBrowsing manifestExists "unused.yml" None directory))
 
     [<Fact>]
     let ``Profile name given explicitly while inside a profile's target root`` () =
@@ -120,6 +123,6 @@ module ``Profile selection by name`` =
             makeTargetRoot directory
             let configPath = writeConfig directory config
 
-            match expectOk (ProfileResolution.forBrowsing configPath (Some "work") directory) with
+            match expectOk (ProfileResolution.forBrowsing manifestExists configPath (Some "work") directory) with
             | Resolution.Configured profile -> Assert.Equal("Work", Profile.name profile)
             | Resolution.Discovered _ -> Assert.Fail "expected the profile from the configuration file")

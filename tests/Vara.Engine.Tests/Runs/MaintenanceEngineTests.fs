@@ -9,6 +9,7 @@ open System.Security.Cryptography
 open Xunit
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 open Vara.Engine.Tests
 open Vara.Engine.Tests.BackupRunTests
 
@@ -23,20 +24,20 @@ let private keepNothing: RetentionPolicy =
       KeepYearly = RetentionCount.zero }
 
 let private reader (setup: Setup) (body: ManifestHandle -> 'a) : 'a =
-    let handle = SqliteManifest.openReadOnly (databaseOf setup)
+    let handle = SqliteManifestFactory.create.OpenReadOnly setup.TargetDir
 
     try
         body handle
     finally
-        SqliteManifest.close handle
+        handle.Close()
 
 let private writer (setup: Setup) (body: ManifestHandle -> 'a) : 'a =
-    let handle = SqliteManifest.openAt (databaseOf setup) false
+    let handle = SqliteManifestFactory.create.OpenReadWrite setup.TargetDir false
 
     try
         body handle
     finally
-        SqliteManifest.close handle
+        handle.Close()
 
 /// The content hash of the latest version of a source file.
 let private hashOf (setup: Setup) (name: string) : ContentHash =
@@ -76,7 +77,7 @@ let private overwrite (path: string) (text: string) : unit =
     File.WriteAllText(path, text)
 
 let private pruneEnv (setup: Setup) (shouldStop: unit -> bool) (events: ResizeArray<ProgressEvent>) : PruneEnv =
-    PruneRun.live (store setup) shouldStop events.Add
+    PruneRun.live SqliteManifestFactory.create (store setup) shouldStop events.Add
 
 let private checkEnv (setup: Setup) (shouldStop: unit -> bool) (events: ResizeArray<ProgressEvent>) : CheckEnv =
     CheckRun.live (store setup) shouldStop events.Add
@@ -258,21 +259,20 @@ module ``Unreferenced content garbage collection`` =
         let at (minutes: int) = DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddMinutes(float minutes)
         Directory.CreateDirectory(Path.GetDirectoryName(databaseOf setup) |> nonNull) |> ignore
         ContentStore.ensureDirectories (store setup)
-        let handle = SqliteManifest.openAt (databaseOf setup) true
+        let handle = SqliteManifestFactory.create.OpenReadWrite setup.TargetDir true
 
         try
             snapshots
             |> List.iteri (fun index rows ->
-                let snapshot = SqliteManifest.beginSnapshot handle (at index)
-                let mutable batch = SqliteManifest.beginBatch handle
+                let snapshot = handle.BeginSnapshot(at index)
+                let mutable batch = handle.BeginBatch()
 
                 for path, hashText, kind in rows do
                     let blob = blobOf setup (hash hashText)
                     Directory.CreateDirectory(Path.GetDirectoryName blob |> nonNull) |> ignore
                     File.WriteAllText(blob, hashText)
 
-                    SqliteManifest.record
-                        batch
+                    batch.Record
                         snapshot
                         { RowPath = MirrorPath.ofString path
                           PreviousPath = ValueNone
@@ -285,11 +285,11 @@ module ``Unreferenced content garbage collection`` =
                           Kind = kind
                           RecordedAt = at index }
 
-                SqliteManifest.finishSnapshot batch snapshot SnapshotStatus.Complete (at index) (Run.initial (at index)).Counts
-                batch <- SqliteManifest.checkpoint batch
-                SqliteManifest.discard batch)
+                batch.FinishSnapshot snapshot SnapshotStatus.Complete (at index) (Run.initial (at index)).Counts
+                batch <- batch.Checkpoint()
+                batch.Discard())
         finally
-            SqliteManifest.close handle
+            handle.Close()
 
     [<Fact>]
     let ``Path deleted under another casing no longer keeps its snapshot or content`` () =
@@ -318,7 +318,7 @@ module ``Unreferenced content garbage collection`` =
                 let rows = query setup "SELECT snapshot_id, content_hash FROM file_versions"
                 Assert.Equal<string list>([ "2|bb22" ], rows)
                 Assert.True(File.Exists(blobOf setup (hash "bb22")))
-                let state = reader setup SqliteManifest.currentState
+                let state = reader setup (fun handle -> handle.CurrentState())
                 Assert.Equal(1, state.Count)
                 Assert.True(state.ContainsKey older))
 

@@ -14,6 +14,7 @@ open Vara.Cli
 open Vara.Cli.Tests.BackupCommandTests
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 
 /// A write-only stream over another that does not close it, so that what \`show\` streamed can be read afterwards.
 type NonClosingStream(inner: Stream) =
@@ -67,24 +68,26 @@ let interactive (prompts: Prompts) (env: CliEnv) : CliEnv =
         Capabilities = liveCapabilities
         Prompts = prompts }
 
-let private databaseOf (setup: Scratch) : string = Path.Combine(setup.Target, ".vara", "profile.db")
+let private manifests: ManifestFactory = SqliteManifestFactory.create
+
+let private databaseOf (setup: Scratch) : string = SqliteManifestFactory.pathIn setup.Target
 
 /// Every row of the manifest, read the way the commands read it.
 let rowsOf (setup: Scratch) : FileVersion list =
-    let handle = SqliteManifest.openReadOnly (databaseOf setup)
+    let handle = manifests.OpenReadOnly setup.Target
 
     try
         ManifestQueries.allVersions handle |> List.ofSeq
     finally
-        SqliteManifest.close handle
+        handle.Close()
 
 let snapshotsOf (setup: Scratch) : SnapshotInfo list =
-    let handle = SqliteManifest.openReadOnly (databaseOf setup)
+    let handle = manifests.OpenReadOnly setup.Target
 
     try
         ManifestQueries.snapshots handle |> List.sortBy _.SnapshotId
     finally
-        SqliteManifest.close handle
+        handle.Close()
 
 /// A time between the first two snapshots, as text a date option accepts.
 let betweenFirstTwo (setup: Scratch) : string =

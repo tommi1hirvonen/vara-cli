@@ -1,14 +1,15 @@
 /// The manifest's recorded schema version. Each module is named after a requirement of
 /// openspec/specs/manifest-versioning/spec.md and each test after one of its scenarios, except where a test says
 /// otherwise.
-module Vara.Engine.Tests.ManifestVersioningTests
+module Vara.Sqlite.Tests.ManifestVersioningTests
 
 open System.IO
 open Microsoft.Data.Sqlite
 open Xunit
 open Vara.Engine
-open Vara.Engine.Tests
-open Vara.Engine.Tests.SqliteManifestTests
+open Vara.Sqlite
+open Vara.Sqlite.Tests
+open Vara.Sqlite.Tests.SqliteManifestTests
 
 let private databaseIn (root: string) : string = Path.Combine(root, "fs", "profile.db")
 

@@ -86,13 +86,14 @@ type RecordedChanges =
 /// A snapshot and its changes read from the manifest, none when the snapshot is not recorded, or the failure that
 /// stopped the read. The manifest is opened read-only and closed before the result is returned.
 let readSnapshot
+    (env: CliEnv)
     (target: HistorySession.Target)
     (snapshotId: int64)
     (includeFiles: bool)
     (mode: Mode)
     : Result<RecordedChanges voption, exn> =
     try
-        HistorySession.withManifest target (fun handle ->
+        HistorySession.withManifest env target (fun handle ->
             match ManifestQueries.snapshots handle |> List.tryFind (fun snapshot -> snapshot.SnapshotId = snapshotId) with
             | None -> Ok ValueNone
             | Some snapshot ->

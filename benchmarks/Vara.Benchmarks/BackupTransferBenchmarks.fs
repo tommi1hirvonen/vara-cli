@@ -6,6 +6,7 @@ open BenchmarkDotNet.Attributes
 open Microsoft.Data.Sqlite
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 open Vara.Benchmarks.EngineFixtures
 
 /// The source fixture and the reset of the target that the executor and the pipeline scenarios share. The target and the
@@ -132,6 +133,6 @@ type BackupDryRunBenchmarks() =
     /// Returns the planned adds plus the entries returned, so the caller can check the pass did its work.
     [<Benchmark>]
     member this.PlanDryRun() : int =
-        match BackupRun.dryRunDetailed (BackupRun.live (fun () -> false)) profile.Value this.Detail with
+        match BackupRun.dryRunDetailed (BackupRun.live SqliteManifestFactory.create (fun () -> false)) profile.Value this.Detail with
         | Ok(struct (summary, entries)) -> summary.Added + entries.Length
         | Error _ -> failwith "dry run refused"

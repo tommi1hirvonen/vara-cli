@@ -12,6 +12,7 @@ open Xunit
 open Vara.Cli
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 
 type Scratch =
     { Root: string
@@ -106,7 +107,8 @@ let invokeEnv (customize: CliEnv -> CliEnv) (token: CancellationToken) (args: st
               CurrentDirectory = Environment.CurrentDirectory
               UtcOffsetAt = fun _ -> TimeSpan.Zero
               OpenStandardOutput = fun () -> Stream.Null
-              MakeBackupEnv = BackupRun.live
+              MakeBackupEnv = BackupRun.live SqliteManifestFactory.create
+              Manifests = SqliteManifestFactory.create
               Power = countingPower (ref 0)
               TerminalSession = null
               Alternate = noScreen

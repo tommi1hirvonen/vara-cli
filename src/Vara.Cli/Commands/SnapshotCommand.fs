@@ -83,7 +83,7 @@ let create (env: CliEnv) : Command =
                     let treeMode = ChangeTree.modeOf env interactive true
 
                     let read =
-                        HistorySession.withManifest target (fun handle ->
+                        HistorySession.withManifest env target (fun handle ->
                             let resolution = HistorySession.resolveDirectory env target handle raw
                             let snapshotOption =
                                 ManifestQueries.snapshots handle

@@ -7,7 +7,9 @@ open System.IO
 open System.Threading.Tasks
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 
+let private manifests = SqliteManifestFactory.create
 /// A prepared executor run: an open manifest with its first snapshot and batch, and an all-added plan.
 type ExecutorFixture =
     { Env: ExecutionEnv
@@ -21,10 +23,10 @@ let prepareExecutor (sourceRoot: string) (targetRoot: string) (fileCount: int) (
     let store = ContentStore.layout targetRoot
     ContentStore.ensureDirectories store
     let supportsHardlinks = ContentStore.probeHardlinkSupport ContentStore.realLinks store
-    let manifest = SqliteManifest.openAt (Path.Combine(targetRoot, ".vara", "profile.db")) true
+    let manifest = manifests.OpenReadWrite targetRoot true
     let recordedAt = DateTimeOffset.UtcNow
-    let snapshotId = SqliteManifest.beginSnapshot manifest recordedAt
-    let batch = SqliteManifest.beginBatch manifest
+    let snapshotId = manifest.BeginSnapshot recordedAt
+    let batch = manifest.BeginBatch()
 
     let transfers =
         [ for i in 0 .. fileCount - 1 do
@@ -63,10 +65,10 @@ let execute (fixture: ExecutorFixture) : Task<ExecutionEnd> =
 /// Commits what the run wrote and closes the manifest. `ended` is the run's result, when it produced one.
 let closeExecutor (fixture: ExecutorFixture) (ended: ExecutionEnd voption) : unit =
     match ended with
-    | ValueSome ended -> SqliteManifest.checkpoint ended.Batch |> SqliteManifest.discard
-    | ValueNone -> SqliteManifest.discard fixture.Batch
+    | ValueSome ended -> ended.Batch.Checkpoint().Discard()
+    | ValueNone -> fixture.Batch.Discard()
 
-    SqliteManifest.close fixture.Manifest
+    fixture.Manifest.Close()
 
 /// The profile of a pipeline run: one recursive source and the target, with the engine's default concurrency.
 let profileOf (sourceRoot: string) (targetRoot: string) : Profile =
@@ -84,7 +86,7 @@ let profileOf (sourceRoot: string) (targetRoot: string) : Profile =
 /// A first backup of the profile. Returns the files added, so the caller can check the run did its work.
 let runFirstBackup (profile: Profile) : Task<int> =
     task {
-        match! BackupRun.run (BackupRun.live (fun () -> false)) profile with
+        match! BackupRun.run (BackupRun.live manifests (fun () -> false)) profile with
         | Ok result -> return result.Totals.FilesAdded
         | Error _ -> return failwith "backup refused"
     }

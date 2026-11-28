@@ -7,11 +7,11 @@ open Microsoft.Data.Sqlite
 open Xunit
 open Vara.Cli.Tests.BackupCommandTests
 open Vara.Cli.Tests.HistoryCommandTests
-open Vara.Engine
+open Vara.Sqlite
 
 /// Records a schema version in the target's manifest, as a newer vara would have.
 let stampManifest (setup: Scratch) (version: int) : unit =
-    use connection = new SqliteConnection $"Data Source={SqliteManifest.pathIn setup.Target};Pooling=False"
+    use connection = new SqliteConnection $"Data Source={SqliteManifestFactory.pathIn setup.Target};Pooling=False"
     connection.Open()
     use command = connection.CreateCommand()
     command.CommandText <- $"PRAGMA user_version = {version};"
@@ -48,11 +48,11 @@ module ``A newer manifest is refused`` =
             write setup "a.txt" "alpha"
             backupOnce setup
             stampManifest setup 99
-            let before = File.ReadAllBytes(SqliteManifest.pathIn setup.Target)
+            let before = File.ReadAllBytes(SqliteManifestFactory.pathIn setup.Target)
 
             let result = run setup [ "history"; sourceFile setup "a.txt" ]
 
             Assert.Equal(1, result.ExitCode)
             Assert.Contains("version 99", result.Errors)
             Assert.DoesNotContain("Unhandled exception", result.Errors)
-            Assert.Equal<byte array>(before, File.ReadAllBytes(SqliteManifest.pathIn setup.Target)))
+            Assert.Equal<byte array>(before, File.ReadAllBytes(SqliteManifestFactory.pathIn setup.Target)))

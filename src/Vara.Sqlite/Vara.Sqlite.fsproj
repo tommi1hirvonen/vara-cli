@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The SQLite implementation of the engine's manifest port: the schema, the SQL and the durability of `profile.db`. -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="CommandBuilder.fs" />
+    <Compile Include="ManifestSql.fs" />
+    <Compile Include="ManifestSchema.fs" />
+    <Compile Include="SqliteManifest.fs" />
+    <Compile Include="SqliteQueries.fs" />
+    <Compile Include="SqliteMaintenance.fs" />
+    <Compile Include="SqliteManifestFactory.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" />
+    <PackageReference Include="SQLitePCLRaw.bundle_winsqlite3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Vara.Engine\Vara.Engine.fsproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vara.Sqlite.Tests" />
+  </ItemGroup>
+
+</Project>

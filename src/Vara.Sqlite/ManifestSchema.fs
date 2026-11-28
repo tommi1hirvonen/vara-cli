@@ -1,8 +1,9 @@
-namespace Vara.Engine
+namespace Vara.Sqlite
 
 open System
 open System.Globalization
 open Microsoft.Data.Sqlite
+open Vara.Engine
 
 /// The manifest's tables and the migrations that bring an older database to them.
 module internal ManifestSchema =

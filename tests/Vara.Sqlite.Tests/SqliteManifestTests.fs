@@ -1,4 +1,4 @@
-module Vara.Engine.Tests.SqliteManifestTests
+module Vara.Sqlite.Tests.SqliteManifestTests
 
 open System
 open System.IO
@@ -6,8 +6,9 @@ open Microsoft.Data.Sqlite
 open Xunit
 open Vara.Domain
 open Vara.Engine
-open Vara.Engine.CommandBuilder
-open Vara.Engine.Tests
+open Vara.Sqlite
+open Vara.Sqlite.CommandBuilder
+open Vara.Sqlite.Tests
 open Vara.Testing
 
 let private at (minutes: int) = DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddMinutes(float minutes)
@@ -36,7 +37,7 @@ let private linked (path: string) (target: string voption) (kind: ChangeKind) (m
 let private database (root: string) : string = Path.Combine(root, ".vara", "profile.db")
 
 /// Records the rows in one snapshot and commits.
-let private write (handle: ManifestHandle) (rows: ManifestRow list) : int64 =
+let private write (handle: SqliteHandle) (rows: ManifestRow list) : int64 =
     let snapshot = SqliteManifest.beginSnapshot handle (at 0)
     let mutable batch = SqliteManifest.beginBatch handle
 
@@ -163,7 +164,7 @@ module ``Manifest storage`` =
             SqliteManifest.finishSnapshot batch snapshot SnapshotStatus.Cancelled completedAt counts
             SqliteManifest.checkpoint batch |> SqliteManifest.discard
 
-            match ManifestQueries.snapshots handle with
+            match SqliteQueries.snapshots handle with
             | [ actual ] ->
                 Assert.Equal(snapshot, actual.SnapshotId)
                 Assert.Equal(startedAt, actual.StartedAt)
@@ -287,7 +288,7 @@ module ``Manifest batches`` =
 
             SqliteManifest.reconcileIncompleteSnapshots handle (at 7)
 
-            let snapshots = ManifestQueries.snapshots handle |> List.sortBy _.SnapshotId
+            let snapshots = SqliteQueries.snapshots handle |> List.sortBy _.SnapshotId
             Assert.Equal(3, snapshots.Length)
             Assert.Equal<int64 list>(
                 [ preserved; completedByReconciliation; completedNormally ],
@@ -315,13 +316,13 @@ module ``Manifest query parameters`` =
             let second = write handle [ regular "C\\a.txt" "h3" 3L ChangeKind.Changed 2 ]
 
             let pathsFor snapshot =
-                ManifestQueries.snapshotVersions handle snapshot
+                SqliteQueries.snapshotVersions handle snapshot
                 |> Seq.map (fun version -> MirrorPath.value version.Row.RowPath)
                 |> Seq.toList
 
             Assert.Equal<string list>([ "C\\b.txt"; "C\\a.txt" ], pathsFor first)
             Assert.Equal<string list>([ "C\\a.txt" ], pathsFor second)
-            Assert.Empty(ManifestQueries.snapshotVersions handle -1L)
+            Assert.Empty(SqliteQueries.snapshotVersions handle -1L)
             SqliteManifest.close handle)
 
 module ``Manifest compatibility`` =

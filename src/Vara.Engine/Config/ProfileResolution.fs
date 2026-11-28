@@ -14,7 +14,7 @@ let byName (name: string) (profiles: Profile list) : Result<Profile, ConfigError
 let forProfile (configPath: string) (name: string) : Result<Profile, ConfigError> =
     ConfigFile.load configPath |> Result.bind (byName name)
 
-/// The nearest directory at or above the start that holds a `.vara\profile.db`.
+/// The nearest directory at or above the start whose target has a manifest, as `manifestExists` says of a target root.
 let findTargetRoot (manifestExists: string -> bool) (startDirectory: string) : string option =
     let start = Path.GetFullPath startDirectory
 
@@ -24,10 +24,10 @@ let findTargetRoot (manifestExists: string -> bool) (startDirectory: string) : s
             |> Option.map (fun current ->
                 current, Directory.GetParent current |> Option.ofObj |> Option.map _.FullName))
         (Some start)
-    |> Seq.tryFind (fun directory -> manifestExists (SqliteManifest.pathIn directory))
+    |> Seq.tryFind manifestExists
 
-let fromDirectory (startDirectory: string) : Result<DiscoveredRoot, ConfigError> =
-    findTargetRoot File.Exists startDirectory
+let fromDirectory (manifestExists: string -> bool) (startDirectory: string) : Result<DiscoveredRoot, ConfigError> =
+    findTargetRoot manifestExists startDirectory
     |> Option.bind (fun directory ->
         let name =
             match Path.GetFileName directory with
@@ -39,7 +39,12 @@ let fromDirectory (startDirectory: string) : Result<DiscoveredRoot, ConfigError>
 
 /// For commands that browse or restore history. A given name is resolved from the configuration file and the
 /// working directory is not consulted; without a name, the working directory decides and the file is not read.
-let forBrowsing (configPath: string) (name: string option) (startDirectory: string) : Result<Resolution, ConfigError> =
+let forBrowsing
+    (manifestExists: string -> bool)
+    (configPath: string)
+    (name: string option)
+    (startDirectory: string)
+    : Result<Resolution, ConfigError> =
     match name |> Option.filter (fun name -> not (String.IsNullOrWhiteSpace name)) with
     | Some name -> forProfile configPath name |> Result.map Resolution.Configured
-    | None -> fromDirectory startDirectory |> Result.map Resolution.Discovered
+    | None -> fromDirectory manifestExists startDirectory |> Result.map Resolution.Discovered

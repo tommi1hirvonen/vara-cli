@@ -8,6 +8,7 @@ open Microsoft.Data.Sqlite
 open Xunit
 open Vara.Domain
 open Vara.Engine
+open Vara.Sqlite
 open Vara.Engine.Tests
 
 /// A target and a source under one scratch directory, with a manifest and a running snapshot.
@@ -23,15 +24,15 @@ let private openRig (root: string) : Rig =
     let target = Path.Combine(root, "target")
     let layout = ContentStore.layout target
     ContentStore.ensureDirectories layout
-    let handle = SqliteManifest.openAt (Path.Combine(target, ".vara", "profile.db")) true
-    let snapshot = SqliteManifest.beginSnapshot handle DateTimeOffset.UtcNow
+    let handle = SqliteManifestFactory.create.OpenReadWrite target true
+    let snapshot = handle.BeginSnapshot DateTimeOffset.UtcNow
 
     { Root = root
       Source = Path.Combine(root, "source")
       Layout = layout
       Handle = handle
       Snapshot = snapshot
-      Batch = SqliteManifest.beginBatch handle }
+      Batch = handle.BeginBatch() }
 
 let private defaultEnv (rig: Rig) : ExecutionEnv =
     { Store = rig.Layout
@@ -57,7 +58,7 @@ let private mirrorFile (rig: Rig) (name: string) : string =
 
 /// Scan, diff and plan against the manifest as it stands, the way the run composition will.
 let private planFor (rig: Rig) : BackupPlan * ScanFailure list =
-    let tracked = SqliteManifest.currentState rig.Handle
+    let tracked = rig.Handle.CurrentState()
     let diff = Diff.run tracked (Scanner.scan [ ScannerTests.source rig.Source ])
     let candidates = Planning.moveCandidates diff.Deleted
     let adds = Planning.sizeMatchedAdds candidates diff.Pending
@@ -69,8 +70,8 @@ let private execute (env: ExecutionEnv) (rig: Rig) (plan: BackupPlan) : Executio
 
 /// Ends the run the way the pipeline does, then drops the transaction: everything checkpointed stays.
 let private finish (rig: Rig) (ended: ExecutionEnd) : unit =
-    SqliteManifest.finishSnapshot ended.Batch rig.Snapshot SnapshotStatus.Complete DateTimeOffset.UtcNow ended.Run.Counts
-    SqliteManifest.checkpoint ended.Batch |> SqliteManifest.discard
+    ended.Batch.FinishSnapshot rig.Snapshot SnapshotStatus.Complete DateTimeOffset.UtcNow ended.Run.Counts
+    ended.Batch.Checkpoint().Discard()
 
 let private persistedRows (rig: Rig) : int =
     let database = Path.Combine(rig.Layout.MirrorRoot, ".vara", "profile.db")
@@ -87,7 +88,7 @@ let private within (body: Rig -> unit) =
         try
             body rig
         finally
-            SqliteManifest.close rig.Handle)
+            rig.Handle.Close())
 
 module ``File modified during its own transfer is not recorded under stale metadata`` =
     /// Opens the file for the engine and then changes its modification time, as another process would.
@@ -107,7 +108,7 @@ module ``File modified during its own transfer is not recorded under stale metad
             Assert.Equal(1, ended.Run.Counts.FilesAdded)
             finish rig ended
             // The entry carries the scan-time modification time.
-            match (SqliteManifest.currentState rig.Handle)[mirrorKey rig "a.txt"] with
+            match (rig.Handle.CurrentState())[mirrorKey rig "a.txt"] with
             | TrackedState.Regular content -> Assert.True(content.SourceModifiedAt.Equals scannedAt)
             | _ -> Assert.Fail "expected regular content")
 
@@ -123,7 +124,7 @@ module ``File modified during its own transfer is not recorded under stale metad
             // Nothing is placed and no row is written for the path.
             Assert.False(File.Exists(mirrorFile rig "a.txt"))
             finish rig ended
-            Assert.False((SqliteManifest.currentState rig.Handle).ContainsKey(mirrorKey rig "a.txt")))
+            Assert.False((rig.Handle.CurrentState()).ContainsKey(mirrorKey rig "a.txt")))
 
     [<Fact>]
     let ``File repeatedly modified during a large backup run`` () =
@@ -134,7 +135,7 @@ module ``File modified during its own transfer is not recorded under stale metad
 
             // Modified after a successful run, then a torn transfer: the manifest still holds the old state.
             File.WriteAllText(path, "changed content")
-            let rig = { rig with Batch = SqliteManifest.beginBatch rig.Handle }
+            let rig = { rig with Batch = rig.Handle.BeginBatch() }
             let torn, _ = planFor rig
             let ended = execute { defaultEnv rig with OpenRead = touchingOpen } rig torn
             Assert.Equal(1, ended.Run.Counts.FilesFailed)
@@ -164,7 +165,7 @@ module ``Unreadable files do not abort the run`` =
         within (fun rig ->
             let old = sourceFile rig "old.txt" "moving"
             finish rig (execute (defaultEnv rig) rig (fst (planFor rig)))
-            let rig = { rig with Batch = SqliteManifest.beginBatch rig.Handle }
+            let rig = { rig with Batch = rig.Handle.BeginBatch() }
             File.Move(old, Path.Combine(rig.Source, "new.txt"))
             sourceFile rig "other.txt" "other" |> ignore
             let plan, _ = planFor rig
@@ -181,7 +182,7 @@ module ``Unreadable files do not abort the run`` =
         within (fun rig ->
             let doomed = sourceFile rig "doomed.txt" "doomed"
             finish rig (execute (defaultEnv rig) rig (fst (planFor rig)))
-            let rig = { rig with Batch = SqliteManifest.beginBatch rig.Handle }
+            let rig = { rig with Batch = rig.Handle.BeginBatch() }
             File.Delete doomed
             sourceFile rig "fine.txt" "fine" |> ignore
             let plan, _ = planFor rig
@@ -245,7 +246,7 @@ module ``Manifest writes are checkpointed periodically during a run`` =
             let ended = execute { defaultEnv rig with Now = ticking (); CheckpointInterval = TimeSpan.FromSeconds 5.0 } rig plan
             Assert.Equal(42, ended.Run.Counts.FilesAdded)
             // Interrupted: the open transaction is dropped without a final commit.
-            SqliteManifest.discard ended.Batch
+            ended.Batch.Discard()
             let survived = persistedRows rig
             Assert.True(survived > 0 && survived < 42, $"{survived} of 42 rows survived the interruption"))
 
@@ -255,11 +256,11 @@ module ``Manifest writes are checkpointed periodically during a run`` =
             many rig 5
             let plan, _ = planFor rig
             let ended = execute (defaultEnv rig) rig plan
-            SqliteManifest.discard ended.Batch // the interruption: nothing was committed
+            ended.Batch.Discard() // the interruption: nothing was committed
             Assert.Equal(0, persistedRows rig)
             // The mirror content was written, but no partial row exists; a later run records the files without error.
             Assert.True(File.Exists(mirrorFile rig "f001.txt"))
-            let rig = { rig with Batch = SqliteManifest.beginBatch rig.Handle }
+            let rig = { rig with Batch = rig.Handle.BeginBatch() }
             let again, _ = planFor rig
             Assert.Equal(5, List.length again.Transfers)
             let recovered = execute (defaultEnv rig) rig again
@@ -273,15 +274,15 @@ module ``Manifest writes are checkpointed periodically during a run`` =
         within (fun rig ->
             let old = sourceFile rig "old.txt" "moving content"
             finish rig (execute (defaultEnv rig) rig (fst (planFor rig)))
-            let rig = { rig with Batch = SqliteManifest.beginBatch rig.Handle }
+            let rig = { rig with Batch = rig.Handle.BeginBatch() }
             File.Move(old, Path.Combine(rig.Source, "new.txt"))
             let plan, _ = planFor rig
             let interrupted = execute (defaultEnv rig) rig plan
             Assert.Equal(1, interrupted.Run.Counts.FilesMoved)
-            SqliteManifest.discard interrupted.Batch // the mirror relocation happened, the manifest never saw it
+            interrupted.Batch.Discard() // the mirror relocation happened, the manifest never saw it
 
             // A later run still sees the file at the old path and plans the move again; the relocation counts as done.
-            let rig = { rig with Batch = SqliteManifest.beginBatch rig.Handle }
+            let rig = { rig with Batch = rig.Handle.BeginBatch() }
             let again, _ = planFor rig
             let recovered = execute (defaultEnv rig) rig again
             Assert.Equal(1, recovered.Run.Counts.FilesMoved)
@@ -309,8 +310,8 @@ module ``Graceful cancellation via CtrlC`` =
             Assert.True ended.Failure.IsNone
             Assert.Equal(1, ended.Run.Counts.FilesAdded)
             // What finished is recorded and committed with the cancelled ending.
-            SqliteManifest.finishSnapshot ended.Batch rig.Snapshot (Run.endStatus true) DateTimeOffset.UtcNow ended.Run.Counts
-            SqliteManifest.checkpoint ended.Batch |> SqliteManifest.discard
+            ended.Batch.FinishSnapshot rig.Snapshot (Run.endStatus true) DateTimeOffset.UtcNow ended.Run.Counts
+            ended.Batch.Checkpoint().Discard()
             Assert.Equal(1, persistedRows rig))
 
     [<Fact>]
@@ -327,7 +328,7 @@ module ``Graceful cancellation via CtrlC`` =
 
             let cancelled = execute { defaultEnv rig with OpenRead = stoppingOpen; ShouldStop = fun () -> stop.Value } rig (fst (planFor rig))
             finish rig cancelled
-            let rig = { rig with Batch = SqliteManifest.beginBatch rig.Handle }
+            let rig = { rig with Batch = rig.Handle.BeginBatch() }
             // Only what was not committed before the cancellation is detected again.
             let resumed, _ = planFor rig
             Assert.Equal(6 - cancelled.Run.Counts.FilesAdded, List.length resumed.Transfers))

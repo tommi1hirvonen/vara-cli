@@ -1,4 +1,4 @@
-namespace Vara.Engine
+namespace Vara.Sqlite
 
 open System
 open System.Collections.Generic
@@ -6,29 +6,19 @@ open System.Globalization
 open System.IO
 open Microsoft.Data.Sqlite
 open Vara.Domain
-
-/// Raised when a manifest was written by a newer build than this one: opening it could misread or damage it, so no
-/// command touches it. The CLI reports it as a hard error.
-type ManifestSchemaTooNew(found: int, supported: int) =
-    inherit
-        Exception
-            $"The backup state of this profile is schema version {found}, but this version of vara supports up to version {supported}. Use a newer vara with it."
-
-    member _.Found: int = found
-    member _.Supported: int = supported
+open Vara.Engine
 
 /// An open manifest. `Connection` is absent for a read-only caller whose target has no `profile.db`: every read
 /// then reports no recorded state, and any write raises.
-type ManifestHandle = { Connection: SqliteConnection voption }
+type internal SqliteHandle = { Connection: SqliteConnection voption }
 
 /// The open write transaction of a run. A checkpoint commits it and returns the fresh one that replaces it.
-type ManifestBatch =
+type internal SqliteBatch =
     { BatchConnection: SqliteConnection
       Transaction: SqliteTransaction }
 
 /// What the manifest's modules share: running statements, the text the manifest stores values as, and how rows are
-/// read back. Internal to the manifest; its interface is `SqliteManifest`, `ManifestQueries` and
-/// `ManifestMaintenance`.
+/// read back. Internal to the adapter; its interface is `SqliteManifestFactory`.
 module internal ManifestSql =
     open CommandBuilder
 
@@ -47,7 +37,7 @@ module internal ManifestSql =
         DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
 
     /// The connection a write goes through. A handle without one raises: there is no state to write to.
-    let requireConnection (handle: ManifestHandle) : SqliteConnection =
+    let requireConnection (handle: SqliteHandle) : SqliteConnection =
         match handle.Connection with
         | ValueSome connection -> connection
         | ValueNone ->
@@ -58,7 +48,7 @@ module internal ManifestSql =
 
     /// Reads through the handle's connection, or gives `whenAbsent` where the handle has none: a target with no
     /// manifest has recorded nothing.
-    let readOr (whenAbsent: 'T) (read: SqliteConnection -> 'T) (handle: ManifestHandle) : 'T =
+    let readOr (whenAbsent: 'T) (read: SqliteConnection -> 'T) (handle: SqliteHandle) : 'T =
         match handle.Connection with
         | ValueSome connection -> read connection
         | ValueNone -> whenAbsent

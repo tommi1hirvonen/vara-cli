@@ -15,14 +15,14 @@ open Vara.Engine
 
 /// The snapshots a prune would remove now. Read-only and without the run lock, so it can be stale by the time the
 /// prune runs: the run evaluates again and removes only what is both confirmed and still eligible.
-let private eligibleNow (profile: Profile) (policy: RetentionPolicy) : int64 list =
+let private eligibleNow (env: CliEnv) (profile: Profile) (policy: RetentionPolicy) : int64 list =
     let root = AbsolutePath.value (Profile.target profile)
-    let handle = SqliteManifest.openReadOnly (SqliteManifest.pathIn root)
+    let handle = env.Manifests.OpenReadOnly root
 
     try
         (Retention.evaluate policy (ManifestQueries.snapshots handle)).Eligible
     finally
-        SqliteManifest.close handle
+        handle.Close()
 
 /// Runs the prune on a pool thread, so that the display can redraw meanwhile, with its progress shown.
 let private execute
@@ -39,7 +39,7 @@ let private execute
     let run (publish: ProgressEvent -> unit) : Task<Result<PruneResult, BackupRefusal>> =
         Task.Run(fun () ->
             PruneRun.run
-                (PruneRun.live store (fun () -> token.IsCancellationRequested) publish)
+                (PruneRun.live env.Manifests store (fun () -> token.IsCancellationRequested) publish)
                 (Profile.name profile)
                 target
                 policy
@@ -102,7 +102,7 @@ let create (env: CliEnv) : Command =
                 match Profile.retention profile with
                 | None -> return HistorySession.fail env (PruneView.noPolicy (Profile.name profile))
                 | Some policy ->
-                    match authorize env (Profile.name profile) (parseResult.GetValue yesOption) (eligibleNow profile policy) with
+                    match authorize env (Profile.name profile) (parseResult.GetValue yesOption) (eligibleNow env profile policy) with
                     | Authorization.Refused message -> return HistorySession.fail env message
                     | Authorization.Declined ->
                         HistorySession.show env PruneView.declined
