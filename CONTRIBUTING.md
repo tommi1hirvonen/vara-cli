@@ -122,3 +122,11 @@ This project's specifications and design decisions are tracked with
 and `openspec/changes/archive/` (the historical proposals that produced them) - useful
 background reading, but the code itself remains the ultimate source of truth for actual
 behavior.
+
+## GitHub releases
+
+1. Set an unused stable `MAJOR.MINOR.PATCH` version in
+   [Vara.Cli.fsproj](src/Vara.Cli/Vara.Cli.fsproj) and merge it into the default branch.
+2. In GitHub, open **Actions → Release → Run workflow** and select the default branch.
+3. The workflow reruns CI, publishes and smoke-tests the Windows x64 Native AOT executable,
+   then uploads `vara.exe` as a workflow artifact and attaches it to the matching GitHub release.
